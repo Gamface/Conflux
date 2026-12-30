@@ -28,7 +28,8 @@ Each upstream project gets one thing exceptionally right:
 ### What Conflux adds on top
 
 - **One gateway for everything.** Chat turns, background tasks, schedules, workflow nodes, subagents, MCP tools, external AG-UI agents *and the learning loop itself* all go through the same policy check and audit trail. A workflow can never do something its coworker couldn't.
-- **Three-way policy.** `deny` beats `requireApproval`, which beats `allow`. A refused action tells the model not to try another way.
+- **Three-way policy.** `deny` beats `requireApproval`, which beats `allow`. A refused action tells the model not to try another way. External actions, such as sending through an MCP tool, ask first by default.
+- **Outgoing scan.** Card numbers, Social Security numbers and keys are held for a person before they leave, even in an auto-approved chat.
 - **One snapshot vocabulary.** Browser pages and native apps both appear as `[@eN] role "name"` refs, and policy rules see the *real* element ("never click Pay"), resolved from the server's own snapshot.
 - **Learning that is governed.** Memory and skill writes are tools like any other: you can require approval for learned skills, or turn learning off per coworker. Bundled skills are forked rather than edited when improved.
 - **Workflows ⇄ agents.** Workflows can call agents (`agent` node), and agents can run, *author* (`workflow_save`) and receive workflows as first-class tools (`wf_<id>`).

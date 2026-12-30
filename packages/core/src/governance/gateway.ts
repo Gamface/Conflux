@@ -1,6 +1,7 @@
 import { newId } from "../events.ts";
 import { now } from "../db.ts";
 import { decide, mergePolicy, type PolicyContext, type PolicyDecision } from "./policy.ts";
+import { isOutgoing, knownSecrets, scan } from "./outgoing.ts";
 import { isGranted } from "../tools/registry.ts";
 import { toolEffect, type Tool, type ToolContext, type ToolResult } from "../tools/types.ts";
 
@@ -10,7 +11,7 @@ const MAX_RESULT_CHARS = 24_000;
  * The single door every action goes through — chat turns, background tasks, scheduled runs,
  * workflow tool nodes, subagents and the learning loop alike.
  *
- *   resolve tool → check grant → resolve server-side context → decide → audit → (approve) → act → audit
+ *   resolve tool → check grant → resolve server-side context → decide → scan outgoing data → (approve) → act → audit
  *
  * Nothing calls a tool's `run` directly. That is what makes it safe to give a coworker real tools.
  */
@@ -21,13 +22,15 @@ export class Gateway {
     const auditId = newId("aud_");
     const tool = rt.tools.get(name);
     const args = coerceArgs(rawArgs);
+    const known = knownSecrets(rt.config);
+    const mask = <T>(v: T): T => scan(v, { known }).masked;
 
     const audit = (fields: { decision: string; rule?: string; mode?: string; effect?: string; context?: unknown; outcome?: string; summary?: string }) => {
       rt.db.run(
         `INSERT INTO audit (id, ts, run_id, thread_id, coworker_id, initiator, tool, effect, args, context, decision, rule, mode, outcome, result_summary, duration_ms)
          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-        auditId, started, ctx.runId, ctx.threadId, coworker.id, ctx.initiator, name, fields.effect, redact(args), fields.context,
-        fields.decision, fields.rule, fields.mode, fields.outcome, fields.summary, now() - started,
+        auditId, started, ctx.runId, ctx.threadId, coworker.id, ctx.initiator, name, fields.effect, mask(redact(args)), mask(fields.context),
+        fields.decision, fields.rule, fields.mode, fields.outcome, mask(fields.summary), now() - started,
       );
       rt.bus.publish("audit", { type: "audit", id: auditId, tool: name, decision: fields.decision, coworker: coworker.id });
     };
@@ -79,23 +82,36 @@ export class Gateway {
 
     // "Approve all" for this conversation: skip the ask (deny rules above already had their say).
     const trust = d.decision === "approve" ? rt.approvals.trusted(ctx.trustThreadId ?? ctx.threadId, name) : undefined;
-    if (trust) {
+
+    // Outgoing scan: card numbers, SSNs and keys always need a person, even in dry-run or a trusted chat.
+    const outgoing = rt.config.outgoingScan.enabled && isOutgoing(tool, effect)
+      ? scan(args, { known, allowAuthHeaders: ctx.initiator === "workflow" }).findings
+      : [];
+    const sensitive = outgoing.length > 0;
+    const found = outgoing.map((f) => f.label).join(", ");
+    const rule = sensitive ? `(outgoing scan: ${found})` : d.rule;
+
+    if (trust && !sensitive) {
       ctx.emit({ type: "CUSTOM", name: "approval_auto", value: { tool: name, trustId: trust.id, scope: trust.tool ? "tool" : "all" } });
     }
-    if (d.decision === "approve" && !trust) {
-      const reason = d.label?.description ?? `Rule requires approval: ${d.rule}`;
+    if (sensitive || (d.decision === "approve" && !trust)) {
+      const reason = sensitive
+        ? `This would send out sensitive data: ${found}. Approve only if you meant to share it.`
+        : d.label?.description ?? `Rule requires approval: ${d.rule}`;
+      const shown = mask(args);
+      const kind = sensitive ? "sensitive" : "approval";
       const { id, outcome } = rt.approvals.request(
-        { kind: "approval", runId: ctx.runId, threadId: ctx.threadId, coworkerId: coworker.id, tool: name, args, reason },
+        { kind, runId: ctx.runId, threadId: ctx.threadId, coworkerId: coworker.id, tool: name, args: shown, reason },
         rt.config.approvalTimeoutMs,
         ctx.signal,
       );
-      ctx.emit({ type: "CUSTOM", name: "approval_requested", value: { id, tool: name, args, reason, effect } });
+      ctx.emit({ type: "CUSTOM", name: "approval_requested", value: { id, tool: name, args: shown, reason, effect, sensitive } });
       ctx.onWaiting?.(true);
       const o = await outcome;
       ctx.onWaiting?.(false);
       ctx.emit({ type: "CUSTOM", name: "approval_resolved", value: { id, approved: o.approved, response: o.response } });
       if (!o.approved) {
-        audit({ decision: "approve", rule: d.rule, mode: d.mode, effect, context: contextForAudit, outcome: o.timedOut ? "approval-timeout" : "declined", summary: o.response });
+        audit({ decision: "approve", rule, mode: d.mode, effect, context: contextForAudit, outcome: o.timedOut ? "approval-timeout" : "declined", summary: o.response });
         return {
           content: `The user declined this action${o.response ? `: "${o.response}"` : ""}. Do not attempt it another way; adjust the plan or ask.`,
           isError: true,
@@ -110,14 +126,14 @@ export class Gateway {
         result.content = result.content.slice(0, MAX_RESULT_CHARS) + `\n…[truncated ${result.content.length - MAX_RESULT_CHARS} chars]`;
       }
       audit({
-        decision: trust ? "approved (trusted)" : d.decision === "approve" ? "approved" : d.wouldBe !== d.decision ? `allow (dry-run: would ${d.wouldBe})` : "allow",
-        rule: d.rule, mode: d.mode, effect, context: contextForAudit,
-        outcome: result.isError ? "error" : "ok", summary: result.content.slice(0, 280),
+        decision: sensitive ? "approved" : trust ? "approved (trusted)" : d.decision === "approve" ? "approved" : d.wouldBe !== d.decision ? `allow (dry-run: would ${d.wouldBe})` : "allow",
+        rule, mode: d.mode, effect, context: contextForAudit,
+        outcome: result.isError ? "error" : "ok", summary: mask(result.content).slice(0, 280),
       });
       return result;
     } catch (e) {
       const msg = (e as Error).message ?? String(e);
-      audit({ decision: d.decision, rule: d.rule, mode: d.mode, effect, context: contextForAudit, outcome: "error", summary: msg.slice(0, 280) });
+      audit({ decision: sensitive ? "approved" : d.decision, rule, mode: d.mode, effect, context: contextForAudit, outcome: "error", summary: mask(msg).slice(0, 280) });
       return { content: `Error running ${name}: ${msg}`, isError: true };
     }
   }

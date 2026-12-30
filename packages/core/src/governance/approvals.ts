@@ -2,7 +2,8 @@ import type { Db, Row } from "../db.ts";
 import { now } from "../db.ts";
 import { newId, type EventBus } from "../events.ts";
 
-export type ApprovalKind = "approval" | "question";
+/** "sensitive" = the outgoing scan found private data. It is answered one at a time, never by "approve all". */
+export type ApprovalKind = "approval" | "question" | "sensitive";
 
 export type ApprovalRequest = {
   kind: ApprovalKind;
@@ -126,6 +127,7 @@ export class ApprovalCenter {
   approve(id: string, opts: { response?: string; remember?: "tool" | "all"; ttlMs?: number } = {}): { ok: boolean; released: string[] } {
     const row = this.db.get("SELECT * FROM approvals WHERE id=?", id);
     if (!row || row.status !== "pending") return { ok: false, released: [] };
+    if (row.kind !== "approval") return { ok: this.resolve(id, true, opts.response), released: [] };
     if (opts.remember && row.thread_id) this.grantTrust(row.thread_id, { tool: opts.remember === "tool" ? row.tool : null, coworkerId: row.coworker_id, ttlMs: opts.ttlMs });
     this.resolve(id, true, opts.response);
     const released: string[] = [];
@@ -141,7 +143,7 @@ export class ApprovalCenter {
     return { ok: true, released };
   }
 
-  /** Approve every pending action request (never clarifying questions), optionally in one conversation. */
+  /** Approve every pending action request (never clarifying questions or sensitive-data holds), optionally in one conversation. */
   approveAll(threadId?: string, opts: { remember?: boolean; ttlMs?: number } = {}): string[] {
     const ids: string[] = [];
     const threads = new Set<string>();

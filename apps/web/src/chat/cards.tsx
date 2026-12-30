@@ -227,7 +227,7 @@ export function WorkflowTrace({ run }: { run: any }) {
   );
 }
 
-export type ApprovalItem = { kind: "approval"; id: string; tool: string; args: any; reason: string; effect?: string; status: string; response?: string };
+export type ApprovalItem = { kind: "approval"; id: string; tool: string; args: any; reason: string; effect?: string; sensitive?: boolean; status: string; response?: string };
 export type QuestionItem = { kind: "question"; id: string; question: string; choices: string[]; status: string; response?: string };
 
 export function ApprovalCard({ item }: { item: ApprovalItem }) {
@@ -249,7 +249,7 @@ export function ApprovalCard({ item }: { item: ApprovalItem }) {
       <div className="row gap">
         <span className="approval-icon">✋</span>
         <div className="grow">
-          <div><b>Approval needed</b> · <span className="mono">{item.tool}</span> {item.effect && <Pill tone="warn">{item.effect}</Pill>}</div>
+          <div><b>{item.sensitive ? "Sensitive data" : "Approval needed"}</b> · <span className="mono">{item.tool}</span> {item.effect && <Pill tone="warn">{item.effect}</Pill>}</div>
           <div className="small muted">{item.reason}</div>
         </div>
         {!pending && <Pill tone={STATUS_TONE[item.status] ?? "neutral"}>{item.status}</Pill>}
@@ -259,10 +259,10 @@ export function ApprovalCard({ item }: { item: ApprovalItem }) {
         <div className="row gap">
           <input className="input grow" placeholder="Optional note to the agent…" value={note} onChange={(e) => setNote(e.target.value)} />
           <Button kind="danger" disabled={busy} onClick={() => decide(false)}>Deny</Button>
-          <Button kind="primary" disabled={busy} onClick={() => decide(true)}>Approve</Button>
+          <Button kind="primary" disabled={busy} onClick={() => decide(true)}>{item.sensitive ? "Send anyway" : "Approve"}</Button>
         </div>
       )}
-      {pending && (
+      {pending && !item.sensitive && (
         <div className="row gap wrap approve-more">
           <span className="muted small">Stop asking in this chat:</span>
           <Button small disabled={busy} onClick={() => decide(true, "tool")} title={`Approve, and run ${item.tool} without asking for the rest of this conversation`}>Always allow <span className="mono">{item.tool}</span></Button>

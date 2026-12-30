@@ -39,6 +39,7 @@ See [`conflux.config.example.json`](../conflux.config.example.json). The keys:
   "context": { "maxChars": 120000, "keepRecent": 16 },
   "workers": { "concurrency": 2, "leaseMs": 60000 },
   "computer": { "headless": true, "desktop": true },
+  "outgoingScan": { "enabled": true },
   "approvalTimeoutMs": 1800000
 }
 ```
@@ -58,6 +59,24 @@ See [`conflux.config.example.json`](../conflux.config.example.json). The keys:
 | `agui` | `{ url, headers }`. Use an external AG-UI agent instead of a model. |
 
 Toolsets: `learning`, `planning`, `files`, `computer`, `web`, `spaces`, `knowledge`, `orchestration`, `automation`, `workflows`, `mcp:<server>`.
+
+### External actions ask first
+
+The built-in policy asks before any `external` action: a non-GET HTTP request, or an MCP tool whose server does not mark it read-only. (That mark is the server's own claim, so only connect servers you trust.) Tasks and schedules wait for an answer too, until `approvalTimeoutMs`.
+
+A `policy` in your config file, or one saved on the Boundaries page, replaces the built-in rules. If yours lets external actions through, Conflux says so at start-up. To ask first, add `action.effect == "external"` to `requireApproval`.
+
+### Outgoing scan
+
+Before a call that can carry data off the machine (`external` actions, every MCP tool, web and HTTP requests, `terminal`, and typing into the browser or desktop), the gateway looks for:
+
+- card numbers (known brand, valid checksum)
+- US Social Security numbers
+- API keys, tokens and private keys, including the exact values of this server's own `*_API_KEY`, `*_TOKEN`, `*_SECRET` and `*_PASSWORD` variables
+
+A hit is held for a person, with the values masked. *Auto-approve*, *Approve all* and dry-run mode do not skip it. Values are masked in the audit trail and in Telegram messages as well.
+
+Workflow steps may carry a key in an HTTP auth header without being held, unless it is one of this server's own keys. Base64, images and a secret split across calls are not detected, and neither are prompts sent to your model provider. Set `"outgoingScan": { "enabled": false }` to turn it off.
 
 ### Policy context
 

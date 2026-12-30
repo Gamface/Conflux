@@ -33,13 +33,13 @@ flowchart LR
    2. checks the coworker's grants
    3. resolves the server-side context (page host, the element behind a ref, whether a file exists, the program a shell command runs)
    4. evaluates the policy
-   5. writes an audit row
-   6. asks a human if the policy requires it
+   5. scans outgoing calls for card numbers, SSNs and credentials
+   6. asks a human if the policy or the scan requires it
    7. runs the tool
-   8. records the outcome
+   8. writes the audit row, with sensitive values masked
 
    That holds for chat, tasks, schedules, workflow nodes, subagents, MCP tools, external AG-UI agents and the learning loop.
-2. **Policy fails closed.** Nothing is allowed unless an `allow` rule matches. `deny` beats `requireApproval`, which beats `allow`. A rule that throws (unknown field, type error) counts as *matched* for deny and approval, and as *unmatched* for allow. In `dry-run` mode the would-be decision is recorded and everything is allowed.
+2. **Policy fails closed.** Nothing is allowed unless an `allow` rule matches. `deny` beats `requireApproval`, which beats `allow`. A rule that throws (unknown field, type error) counts as *matched* for deny and approval, and as *unmatched* for allow. In `dry-run` mode the would-be decision is recorded and everything is allowed, except calls held by the outgoing scan.
 3. **The system prompt is frozen per conversation.** It is built once (role, coworker roster, workflows, skill index, memory snapshot) and stored on the thread. Memory and skill writes take effect in the *next* conversation, so the provider's prefix cache is never broken. Context compression is the one sanctioned exception.
 4. **Interrupted work is never silently resumed.** A task that was running when the process died becomes `interrupted`. A person reviews its audit trail and presses *Retry after review*.
 

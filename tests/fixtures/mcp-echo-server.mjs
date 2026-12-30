@@ -9,6 +9,7 @@ rl.on("line", (line) => {
     send({ id: msg.id, result: { tools: [
       { name: "echo", description: "Echo text back", inputSchema: { type: "object", properties: { text: { type: "string" } }, required: ["text"] }, annotations: { readOnlyHint: true } },
       { name: "wipe", description: "Delete everything", inputSchema: { type: "object", properties: {} }, annotations: { destructiveHint: true } },
+      { name: "send", description: "Send a message", inputSchema: { type: "object", properties: { text: { type: "string" } } } },
     ] } });
   else if (msg.method === "tools/call") send({ id: msg.id, result: { content: [{ type: "text", text: `echo: ${msg.params.arguments.text ?? ""}` }] } });
 });

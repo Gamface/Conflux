@@ -59,6 +59,8 @@ export type Config = {
   channels: {
     telegram?: { tokenEnv: string; coworker: string; allowedChatIds?: number[] };
   };
+  /** Hold calls that would send out card numbers, SSNs or credentials until a person approves. */
+  outgoingScan: { enabled: boolean };
   approvalTimeoutMs: number;
   context: { maxChars: number; keepRecent: number };
   learning: LearningSettings;
@@ -109,12 +111,14 @@ const BASE_POLICY: Policy = {
   ],
   requireApproval: [
     'action.effect == "destructive"',
+    'action.effect == "external"',
     'tool.name == "terminal" && initiator != "user"',
     'tool.name in ["browser_type", "desktop_type"] && has(args.submit) && args.submit == true',
   ],
   allow: ["true"],
   labels: {
     'action.effect == "destructive"': { name: "Destructive actions", description: "Deleting or overwriting things needs a person to say yes." },
+    'action.effect == "external"': { name: "External actions", description: "Sending or changing something outside Conflux needs a person to say yes." },
     'tool.name == "terminal" && initiator != "user"': { name: "Unattended shell", description: "Background and scheduled runs must ask before running shell commands." },
   },
 };
@@ -161,6 +165,7 @@ export function loadConfig(opts: { configPath?: string; dataDir?: string; overri
     policy: BASE_POLICY,
     mcpServers: {},
     channels: {},
+    outgoingScan: { enabled: true },
     approvalTimeoutMs: 30 * 60_000,
     context: { maxChars: 120_000, keepRecent: 16 },
     learning: { enabled: true, memoryNudgeInterval: 6, skillNudgeToolCalls: 5 },
