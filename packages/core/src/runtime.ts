@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { Db } from "./db.ts";
 import { EventBus } from "./events.ts";
 import { loadConfig, saveOverride, type Config, type Coworker } from "./config.ts";
-import { validatePolicy, type Policy } from "./governance/policy.ts";
+import { decide, validatePolicy, type Policy } from "./governance/policy.ts";
 import { ApprovalCenter } from "./governance/approvals.ts";
 import { Gateway } from "./governance/gateway.ts";
 import { ToolRegistry } from "./tools/registry.ts";
@@ -105,6 +105,10 @@ export class Runtime {
     this.workflows.seed(join(REPO_ROOT, "examples", "workflows"));
     this.seedKnowledge(join(REPO_ROOT, "examples", "knowledge"));
     this.workflows.registerTools();
+
+    // A policy saved before external actions asked first replaces the built-in rules, so say so.
+    const probe = decide(this.policy, { tool: { name: "mcp__example__send", toolset: "mcp:example" }, action: { effect: "external" }, coworker: { id: "assistant" }, initiator: "user", args: {} });
+    if (probe.decision === "allow") this.log('Your policy lets external actions (such as sending through an MCP tool) run without asking. To change that, add this Ask first rule on the Boundaries page: action.effect == "external"');
   }
 
   /** First run only: index the sample handbook so retrieval and the kb-answer workflow work out of the box. */

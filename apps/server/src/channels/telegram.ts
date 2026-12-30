@@ -1,4 +1,4 @@
-import type { Runtime } from "../../../../packages/core/src/index.ts";
+import { knownSecrets, scanOutgoing, type Runtime } from "../../../../packages/core/src/index.ts";
 
 /**
  * Messaging gateway (Hermes "lives where you do"): talk to a coworker from Telegram while it works
@@ -11,6 +11,8 @@ export function startTelegram(rt: Runtime): () => void {
   const cfg = rt.config.channels.telegram;
   const token = cfg ? process.env[cfg.tokenEnv] : undefined;
   if (!cfg || !token) return () => {};
+  // Telegram is somebody else's server: hide card numbers, SSNs and keys in everything sent there.
+  const hide = (text: string) => (rt.config.outgoingScan.enabled ? scanOutgoing(text, { known: knownSecrets(rt.config) }).masked : text);
   const api = (method: string, body: unknown) =>
     fetch(`https://api.telegram.org/bot${token}/${method}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
   const threads = new Map<number, string>();
@@ -27,7 +29,7 @@ export function startTelegram(rt: Runtime): () => void {
       const text = e.kind === "question"
         ? `❓ ${e.reason}${e.choices?.length ? `\nOptions: ${e.choices.join(" / ")}` : ""}\nReply: /answer ${e.id} <text>`
         : `🛑 Approval needed: ${e.tool}\n${e.reason}\n${JSON.stringify(e.args).slice(0, 600)}\n\n/approve ${e.id}   /deny ${e.id}`;
-      void api("sendMessage", { chat_id: chat, text });
+      void api("sendMessage", { chat_id: chat, text: hide(text) });
     }
   });
 
@@ -50,7 +52,7 @@ export function startTelegram(rt: Runtime): () => void {
     const r = await rt.runner.run({ coworkerId: cfg.coworker, input: text, threadId: threads.get(chat), initiator: "channel" });
     threads.set(chat, r.threadId);
     const reply = r.error ? `⚠️ ${r.error}` : r.text || "(done)";
-    for (const part of reply.match(/[\s\S]{1,3900}/g) ?? []) await api("sendMessage", { chat_id: chat, text: part });
+    for (const part of hide(reply).match(/[\s\S]{1,3900}/g) ?? []) await api("sendMessage", { chat_id: chat, text: part });
   };
 
   (async () => {

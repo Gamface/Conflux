@@ -8,7 +8,7 @@ test("MCP servers' tools are registered, granted per toolset and governed by eff
   try {
     await rt.mcp.start();
     assert.equal(rt.mcp.status.echo.connected, true);
-    assert.equal(rt.mcp.status.echo.tools, 2);
+    assert.equal(rt.mcp.status.echo.tools, 3);
     const r = await rt.gateway.execute("mcp__echo__echo", { text: "hi" }, ctxFor(rt));
     assert.equal(r.content, "echo: hi");
     assert.equal(rt.db.get("SELECT effect FROM audit WHERE tool='mcp__echo__echo'")!.effect, "read");

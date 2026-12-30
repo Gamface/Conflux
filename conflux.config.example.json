@@ -31,7 +31,7 @@
     ],
     "requireApproval": [
       "action.effect == \"destructive\"",
-      "action.effect == \"external\" && initiator in [\"task\", \"schedule\"]",
+      "action.effect == \"external\"",
       "tool.name == \"skill_manage\" && initiator == \"review\" && args.action == \"create\""
     ],
     "allow": ["true"],

@@ -2,6 +2,7 @@ export { Runtime, REPO_ROOT } from "./runtime.ts";
 export { loadConfig, type Config, type Coworker, type ModelProfile } from "./config.ts";
 export { newId, type AgUiEvent, type Emit } from "./events.ts";
 export { decide, type Policy } from "./governance/policy.ts";
+export { scan as scanOutgoing, knownSecrets } from "./governance/outgoing.ts";
 export { evaluate, test as testExpr } from "./governance/expr.ts";
 export { StaleRevisionError } from "./stores/pages.ts";
 export { parseCron, nextRun, describeCron } from "./tasks/cron.ts";

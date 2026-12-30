@@ -29,8 +29,8 @@ export function Activity({ coworkers, tick }: { coworkers: Coworker[]; tick: num
         <section className="section">
           <div className="row gap">
             <h2 className="grow">Waiting on you <Pill tone="warn">{approvals.length}</Pill></h2>
-            {approvals.filter((a) => a.kind !== "question").length > 1 && (
-              <Button kind="primary" onClick={() => api("/api/approvals/approve-all", { body: {} }).then(load)}>Approve all ({approvals.filter((a) => a.kind !== "question").length})</Button>
+            {approvals.filter((a) => a.kind === "approval").length > 1 && (
+              <Button kind="primary" onClick={() => api("/api/approvals/approve-all", { body: {} }).then(load)}>Approve all ({approvals.filter((a) => a.kind === "approval").length})</Button>
             )}
           </div>
           <div className="stack">
@@ -46,7 +46,7 @@ export function Activity({ coworkers, tick }: { coworkers: Coworker[]; tick: num
               ) : (
                 <div key={a.id}>
                   <div className="muted small">{cw(a.coworker_id)?.name ?? a.coworker_id} · <a href={`#/chat/${a.coworker_id}/${a.thread_id}`}>open conversation</a></div>
-                  <ApprovalCard item={{ kind: "approval", id: a.id, tool: a.tool, args: a.args ? JSON.parse(a.args) : {}, reason: a.reason, status: a.status }} />
+                  <ApprovalCard item={{ kind: "approval", id: a.id, tool: a.tool, args: a.args ? JSON.parse(a.args) : {}, reason: a.reason, sensitive: a.kind === "sensitive", status: a.status }} />
                 </div>
               ),
             )}

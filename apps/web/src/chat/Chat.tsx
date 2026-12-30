@@ -157,7 +157,7 @@ export function Chat({ coworker, threadId, onThread, busEvent, onOpenComputer, o
   };
 
   const autoAll = trust.some((t) => t.tool === null);
-  const pendingCount = items.filter((i) => i.kind === "approval" && i.status === "pending").length;
+  const pendingCount = items.filter((i) => i.kind === "approval" && !i.sensitive && i.status === "pending").length;
   const [, force] = useState(0);
   const toggleAuto = async () => {
     if (!threadId) {
@@ -350,7 +350,7 @@ function reduce(prev: Item[], e: any): Item[] {
         case "tool_ui":
           return upd<ToolItem>(e.value.toolCallId, (x) => ({ ...x, ui: e.value.ui, data: e.value.data, isError: e.value.isError }));
         case "approval_requested":
-          return [...prev, { kind: "approval", id: e.value.id, tool: e.value.tool, args: e.value.args, reason: e.value.reason, effect: e.value.effect, status: "pending" }];
+          return [...prev, { kind: "approval", id: e.value.id, tool: e.value.tool, args: e.value.args, reason: e.value.reason, effect: e.value.effect, sensitive: e.value.sensitive, status: "pending" }];
         case "approval_resolved":
           return upd<ApprovalItem>(e.value.id, (x) => ({ ...x, status: e.value.approved ? "approved" : "denied", response: e.value.response }));
         case "input_requested":
@@ -393,7 +393,7 @@ function fromHistory(messages: any[], approvals: any[]): Item[] {
   }
   for (const a of approvals ?? []) {
     if (a.kind === "question") out.push({ kind: "question", id: a.id, question: a.reason, choices: [], status: "pending" });
-    else out.push({ kind: "approval", id: a.id, tool: a.tool, args: a.args ? JSON.parse(a.args) : {}, reason: a.reason, status: "pending" });
+    else out.push({ kind: "approval", id: a.id, tool: a.tool, args: a.args ? JSON.parse(a.args) : {}, reason: a.reason, sensitive: a.kind === "sensitive", status: "pending" });
   }
   return out;
 }
